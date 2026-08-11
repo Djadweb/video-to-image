@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Frame Grabber — Video to Image</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root{
+    --charcoal: #14161A;
+    --charcoal-2: #1D2026;
+    --amber: #E8A33D;
+    --amber-dim: #8C6528;
+    --paper: #F2EFE9;
+    --teal: #3E6259;
+    --line: #33363E;
+  }
+
+  *{ box-sizing: border-box; }
+
+  html, body{
+    margin:0;
+    background: var(--charcoal);
+    color: var(--paper);
+    font-family: 'Space Grotesk', sans-serif;
+    min-height: 100vh;
+  }
+
+  .mono{ font-family: 'IBM Plex Mono', monospace; }
+
+  .wrap{
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 48px 24px 96px;
+  }
+
+  header{
+    display:flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 40px;
+    flex-wrap: wrap;
+    gap: 12px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 20px;
+  }
+
+  header h1{
+    font-size: 28px;
+    font-weight: 700;
+    margin: 0;
+    letter-spacing: -0.01em;
+  }
+
+  header h1 span{ color: var(--amber); }
+
+  header .tag{
+    font-size: 12px;
+    color: #9A9DA6;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  /* film sprocket motif */
+  .sprocket-row{
+    display:flex;
+    gap: 6px;
+    padding: 6px 0;
+  }
+  .sprocket-row span{
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    background: var(--charcoal-2);
+    border: 1px solid var(--line);
+    flex-shrink:0;
+  }
+
+  .dropzone{
+    position: relative;
+    border: 1px dashed var(--line);
+    border-radius: 4px;
+    background: var(--charcoal-2);
+    padding: 44px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .15s ease, background .15s ease;
+  }
+  .dropzone:hover, .dropzone.drag{
+    border-color: var(--amber-dim);
+    background: #21242b;
+  }
+  .dropzone.drag{ border-style: solid; border-color: var(--amber); }
+
+  .dropzone .icon{
+    width: 40px; height: 40px;
+    margin: 0 auto 16px;
+    border: 1.5px solid var(--amber);
+    border-radius: 50%;
+    display:flex; align-items:center; justify-content:center;
+    color: var(--amber);
+    font-size: 18px;
+  }
+
+  .dropzone .primary{
+    font-size: 16px;
+    font-weight: 500;
+    margin-bottom: 4px;
+  }
+  .dropzone .secondary{
+    font-size: 12.5px;
+    color: #8A8D96;
+  }
+
+  input[type=file]{ display:none; }
+
+  .controls{
+    margin-top: 28px;
+    background: var(--charcoal-2);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 20px 22px;
+  }
+
+  .controls-title{
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--amber);
+    margin-bottom: 16px;
+  }
+
+  .mode-toggle{
+    display:flex;
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+  .mode-btn{
+    flex:1;
+    padding: 10px 12px;
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    color: #B5B8C0;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 13.5px;
+    cursor: pointer;
+    transition: all .12s ease;
+  }
+  .mode-btn.active{
+    border-color: var(--amber);
+    color: var(--amber);
+    background: rgba(232,163,61,0.08);
+  }
+
+  .field-row{
+    display:flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .field-row label{
+    font-size: 13px;
+    color: #C7C9D1;
+    min-width: 150px;
+  }
+  .field-row input[type=range]{
+    flex:1;
+    min-width: 140px;
+    accent-color: var(--amber);
+  }
+  .field-row input[type=number]{
+    width: 80px;
+    background: var(--charcoal);
+    border: 1px solid var(--line);
+    color: var(--paper);
+    padding: 7px 9px;
+    border-radius: 3px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+  }
+  .field-row select{
+    background: var(--charcoal);
+    border: 1px solid var(--line);
+    color: var(--paper);
+    padding: 7px 9px;
+    border-radius: 3px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+  }
+  .field-value{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12.5px;
+    color: var(--amber);
+    min-width: 44px;
+    text-align: right;
+  }
+
+  .file-list{
+    margin-top: 20px;
+    display:flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .file-chip{
+    display:flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 12px;
+    background: var(--charcoal);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    font-size: 13px;
+  }
+  .file-chip .name{
+    overflow:hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #D6D8DE;
+  }
+  .file-chip .remove{
+    color: #6E717A;
+    cursor: pointer;
+    font-size: 16px;
+    padding: 0 4px;
+    background:none; border:none;
+  }
+  .file-chip .remove:hover{ color: #E06B5C; }
+
+  .run-row{
+    margin-top: 22px;
+    display:flex;
+    align-items:center;
+    gap: 14px;
+  }
+
+  button.primary-btn{
+    background: var(--amber);
+    color: var(--charcoal);
+    border: none;
+    padding: 12px 22px;
+    border-radius: 3px;
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    transition: transform .08s ease, background .12s ease;
+  }
+  button.primary-btn:hover{ background: #f0b158; }
+  button.primary-btn:active{ transform: scale(0.98); }
+  button.primary-btn:disabled{
+    background: #4a4d55;
+    color: #8a8d96;
+    cursor: not-allowed;
+  }
+
+  .progress-text{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12.5px;
+    color: #9A9DA6;
+  }
+
+  .results{
+    margin-top: 44px;
+  }
+
+  .results-header{
+    display:flex;
+    align-items:center;
+    justify-content: space-between;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .results-header h2{
+    font-size: 16px;
+    margin: 0;
+    font-weight: 600;
+  }
+
+  button.ghost-btn{
+    background: transparent;
+    border: 1px solid var(--amber-dim);
+    color: var(--amber);
+    padding: 9px 16px;
+    border-radius: 3px;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  button.ghost-btn:hover{ background: rgba(232,163,61,0.08); }
+
+  .group{
+    margin-bottom: 32px;
+  }
+  .group-title{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    color: #9A9DA6;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .strip{
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+  }
+
+  .frame{
+    position: relative;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    overflow: hidden;
+    background: var(--charcoal-2);
+    aspect-ratio: 16/9;
+  }
+  .frame img{
+    width:100%; height:100%; object-fit: cover; display:block;
+  }
+  .frame .dl{
+    position:absolute;
+    bottom: 0; right:0;
+    background: rgba(20,22,26,0.82);
+    color: var(--amber);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    padding: 5px 8px;
+    text-decoration: none;
+    border-top-left-radius: 3px;
+  }
+  .frame .dl:hover{ background: var(--amber); color: var(--charcoal); }
+  .frame .idx{
+    position:absolute;
+    top: 0; left:0;
+    background: rgba(20,22,26,0.82);
+    color: #B5B8C0;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10.5px;
+    padding: 3px 6px;
+    border-bottom-right-radius: 3px;
+  }
+
+  .empty-hint{
+    font-size: 13px;
+    color: #6E717A;
+    text-align: center;
+    padding: 20px 0;
+  }
+
+  canvas{ display:none; }
+  video.hidden-video{ display:none; }
+
+  @media (prefers-reduced-motion: reduce){
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Frame<span>Grabber</span></h1>
+      <div class="tag">video → image, entirely in your browser</div>
+    </div>
+  </header>
+
+  <div class="sprocket-row" id="sprocketTop"></div>
+
+  <div class="dropzone" id="dropzone">
+    <div class="icon">↑</div>
+    <div class="primary">Drop video files here, or click to browse</div>
+    <div class="secondary">MP4, WebM, MOV, HEVC and more — one file or a bulk batch. Nothing leaves your device.</div>
+    <input type="file" id="fileInput" accept="video/*" multiple>
+  </div>
+
+  <div class="sprocket-row" id="sprocketBottom"></div>
+
+  <div class="controls">
+    <div class="controls-title">Extraction settings</div>
+
+    <div class="mode-toggle">
+      <button class="mode-btn active" data-mode="single" id="modeSingleBtn">Single frame</button>
+      <button class="mode-btn" data-mode="multi" id="modeMultiBtn">Multiple frames</button>
+    </div>
+
+    <div id="singleFields">
+      <div class="field-row">
+        <label for="posSlider">Position in video</label>
+        <input type="range" id="posSlider" min="0" max="100" value="50">
+        <div class="field-value" id="posValue">50%</div>
+      </div>
+    </div>
+
+    <div id="multiFields" style="display:none;">
+      <div class="field-row">
+        <label for="frameCount">Frames per video</label>
+        <input type="number" id="frameCount" min="2" max="60" value="6">
+      </div>
+    </div>
+
+    <div class="field-row">
+      <label for="formatSelect">Image format</label>
+      <select id="formatSelect">
+        <option value="image/png">PNG</option>
+        <option value="image/jpeg">JPEG</option>
+      </select>
+    </div>
+
+    <div class="file-list" id="fileList"></div>
+
+    <div class="run-row">
+      <button class="primary-btn" id="runBtn" disabled>Extract frames</button>
+      <div class="progress-text" id="progressText"></div>
+    </div>
+  </div>
+
+  <div class="results" id="resultsSection" style="display:none;">
+    <div class="results-header">
+      <h2 class="mono">Extracted frames</h2>
+      <button class="ghost-btn" id="downloadAllBtn">Download all as .zip</button>
+    </div>
+    <div id="groupsContainer"></div>
+  </div>
+
+  <div class="empty-hint" id="emptyHint">No frames extracted yet.</div>
+</div>
+
+<canvas id="workCanvas"></canvas>
+
+<script>
+(function(){
+  const dropzone = document.getElementById('dropzone');
+  const fileInput = document.getElementById('fileInput');
+  const fileListEl = document.getElementById('fileList');
+  const runBtn = document.getElementById('runBtn');
+  const progressText = document.getElementById('progressText');
+  const resultsSection = document.getElementById('resultsSection');
+  const groupsContainer = document.getElementById('groupsContainer');
+  const emptyHint = document.getElementById('emptyHint');
+  const downloadAllBtn = document.getElementById('downloadAllBtn');
+  const posSlider = document.getElementById('posSlider');
+  const posValue = document.getElementById('posValue');
+  const frameCountInput = document.getElementById('frameCount');
+  const formatSelect = document.getElementById('formatSelect');
+  const modeSingleBtn = document.getElementById('modeSingleBtn');
+  const modeMultiBtn = document.getElementById('modeMultiBtn');
+  const singleFields = document.getElementById('singleFields');
+  const multiFields = document.getElementById('multiFields');
+  const workCanvas = document.getElementById('workCanvas');
+  const ctx = workCanvas.getContext('2d');
+
+  // sprocket decoration
+  function fillSprockets(el){
+    for(let i=0;i<40;i++){
+      const s = document.createElement('span');
+      el.appendChild(s);
+    }
+  }
+  fillSprockets(document.getElementById('sprocketTop'));
+  fillSprockets(document.getElementById('sprocketBottom'));
+
+  let mode = 'single';
+  let queuedFiles = []; // {file, id}
+  let extractedGroups = []; // {name, frames:[{blob,url,filename}]}
+  let idCounter = 0;
+
+  modeSingleBtn.addEventListener('click', () => setMode('single'));
+  modeMultiBtn.addEventListener('click', () => setMode('multi'));
+  function setMode(m){
+    mode = m;
+    modeSingleBtn.classList.toggle('active', m==='single');
+    modeMultiBtn.classList.toggle('active', m==='multi');
+    singleFields.style.display = m==='single' ? 'block' : 'none';
+    multiFields.style.display = m==='multi' ? 'block' : 'none';
+  }
+
+  posSlider.addEventListener('input', () => {
+    posValue.textContent = posSlider.value + '%';
+  });
+
+  dropzone.addEventListener('click', () => fileInput.click());
+  dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('drag'); });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag'));
+  dropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropzone.classList.remove('drag');
+    addFiles(e.dataTransfer.files);
+  });
+  fileInput.addEventListener('change', () => {
+    addFiles(fileInput.files);
+    fileInput.value = '';
+  });
+
+  function addFiles(fileListLike){
+    const files = Array.from(fileListLike).filter(f => f.type.startsWith('video/'));
+    files.forEach(f => {
+      queuedFiles.push({ file: f, id: 'f' + (idCounter++) });
+    });
+    renderFileList();
+  }
+
+  function renderFileList(){
+    fileListEl.innerHTML = '';
+    queuedFiles.forEach(item => {
+      const chip = document.createElement('div');
+      chip.className = 'file-chip';
+      const name = document.createElement('span');
+      name.className = 'name mono';
+      name.textContent = item.file.name + '  ·  ' + formatBytes(item.file.size);
+      const remove = document.createElement('button');
+      remove.className = 'remove';
+      remove.textContent = '×';
+      remove.title = 'Remove';
+      remove.addEventListener('click', () => {
+        queuedFiles = queuedFiles.filter(q => q.id !== item.id);
+        renderFileList();
+      });
+      chip.appendChild(name);
+      chip.appendChild(remove);
+      fileListEl.appendChild(chip);
+    });
+    runBtn.disabled = queuedFiles.length === 0;
+  }
+
+  function formatBytes(bytes){
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024*1024) return (bytes/1024).toFixed(1) + ' KB';
+    return (bytes/(1024*1024)).toFixed(1) + ' MB';
+  }
+
+  runBtn.addEventListener('click', runExtraction);
+
+  async function runExtraction(){
+    if (queuedFiles.length === 0) return;
+    runBtn.disabled = true;
+    extractedGroups = [];
+    groupsContainer.innerHTML = '';
+    resultsSection.style.display = 'none';
+    emptyHint.style.display = 'block';
+    emptyHint.textContent = 'Working…';
+
+    const ext = formatSelect.value === 'image/png' ? 'png' : 'jpg';
+    const total = queuedFiles.length;
+
+    for (let i = 0; i < total; i++){
+      const item = queuedFiles[i];
+      progressText.textContent = 'Processing ' + (i+1) + ' / ' + total + '  —  ' + item.file.name;
+      try{
+        const frames = await extractFramesFromFile(item.file, mode, ext);
+        extractedGroups.push({ name: item.file.name, frames });
+        renderGroup(extractedGroups[extractedGroups.length - 1]);
+      } catch(err){
+        console.error('Failed on', item.file.name, err);
+        addFailedChip(item.file.name, err.message || 'could not be decoded');
+        progressText.textContent = 'Skipped ' + item.file.name + ' (' + (err.message || 'decode error') + ')';
+      }
+    }
+
+    progressText.textContent = 'Done — ' + total + ' video(s) processed.';
+    runBtn.disabled = false;
+    emptyHint.style.display = extractedGroups.length ? 'none' : 'block';
+    resultsSection.style.display = extractedGroups.length ? 'block' : 'none';
+  }
+
+  function extractFramesNative(file, mode, ext){
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const video = document.createElement('video');
+      video.className = 'hidden-video';
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = 'auto';
+      video.src = url;
+      document.body.appendChild(video);
+
+      let settled = false;
+      const cleanup = () => {
+        video.remove();
+        URL.revokeObjectURL(url);
+      };
+
+      video.addEventListener('error', () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        const codes = { 1:'load aborted', 2:'network error', 3:'decode error — codec likely unsupported (e.g. HEVC/H.265)', 4:'format not supported by this browser' };
+        const mediaErr = video.error;
+        const msg = mediaErr ? (codes[mediaErr.code] || mediaErr.message || 'unknown error') : 'unknown error';
+        reject(new Error(msg));
+      });
+
+      video.addEventListener('loadedmetadata', async () => {
+        let duration = video.duration;
+
+        // Some MP4s (fragmented/streamed) report Infinity until a seek forces
+        // the browser to resolve the real duration.
+        if (!isFinite(duration)){
+          await seekTo(video, 1e7).catch(() => {});
+          duration = video.duration;
+          if (!isFinite(duration)){
+            // fall back to walking backward from currentTime, else give up
+            duration = video.currentTime > 0 ? video.currentTime : NaN;
+          }
+          video.currentTime = 0;
+          await seekTo(video, 0).catch(() => {});
+        }
+
+        if (!isFinite(duration) || duration <= 0){
+          settled = true;
+          cleanup();
+          reject(new Error('could not read a valid duration'));
+          return;
+        }
+
+        let timestamps = [];
+        if (mode === 'single'){
+          const pct = parseInt(posSlider.value, 10) / 100;
+          timestamps = [Math.min(duration * pct, Math.max(duration - 0.05, 0))];
+        } else {
+          let count = parseInt(frameCountInput.value, 10);
+          if (!count || count < 2) count = 2;
+          if (count > 60) count = 60;
+          for (let k = 0; k < count; k++){
+            const t = (duration * (k + 0.5)) / count;
+            timestamps.push(Math.min(t, Math.max(duration - 0.05, 0)));
+          }
+        }
+
+        workCanvas.width = video.videoWidth;
+        workCanvas.height = video.videoHeight;
+
+        const frames = [];
+        const baseName = file.name.replace(/\.[^/.]+$/, '');
+
+        for (let idx = 0; idx < timestamps.length; idx++){
+          const t = timestamps[idx];
+          await seekTo(video, t);
+          ctx.drawImage(video, 0, 0, workCanvas.width, workCanvas.height);
+          const blob = await new Promise(res => workCanvas.toBlob(res, formatSelect.value, 0.92));
+          if (!blob) continue;
+          const frameUrl = URL.createObjectURL(blob);
+          const filename = timestamps.length > 1
+            ? baseName + '_frame' + String(idx+1).padStart(2,'0') + '.' + ext
+            : baseName + '.' + ext;
+          frames.push({ blob, url: frameUrl, filename });
+        }
+
+        settled = true;
+        cleanup();
+        resolve(frames);
+      });
+    });
+  }
+
+  function seekTo(video, t){
+    return new Promise((resolve) => {
+      function onSeeked(){
+        video.removeEventListener('seeked', onSeeked);
+        resolve();
+      }
+      video.addEventListener('seeked', onSeeked);
+      video.currentTime = t;
+    });
+  }
+
+  // Try the fast native <video>/<canvas> path first. If the browser can't
+  // decode the file at all (unsupported codec, odd container, etc.), fall
+  // back to ffmpeg.wasm, which carries its own decoders and handles almost
+  // anything — at the cost of a one-time engine download and slower runs.
+  async function extractFramesFromFile(file, mode, ext){
+    try{
+      return await extractFramesNative(file, mode, ext);
+    } catch(nativeErr){
+      console.warn('Native decode failed for', file.name, '— falling back to ffmpeg.wasm:', nativeErr.message);
+      progressText.textContent = file.name + ' needs the compatibility engine — loading…';
+      try{
+        return await extractFramesFFmpeg(file, mode, ext);
+      } catch(ffmpegErr){
+        console.error('ffmpeg.wasm also failed for', file.name, ffmpegErr);
+        throw new Error('unsupported by native decoder (' + nativeErr.message + ') and by ffmpeg (' + ffmpegErr.message + ')');
+      }
+    }
+  }
+
+  let ffmpegSingleton = null;
+  async function getFFmpeg(){
+    if (ffmpegSingleton) return ffmpegSingleton;
+    progressText.textContent = 'Loading compatibility engine (~30MB, first time only)…';
+    const { FFmpeg } = await import('https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js');
+    const { toBlobURL, fetchFile } = await import('https://unpkg.com/@ffmpeg/util@0.12.1/dist/esm/index.js');
+    const ffmpeg = new FFmpeg();
+    const baseURL = 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm';
+    await ffmpeg.load({
+      coreURL: await toBlobURL(baseURL + '/ffmpeg-core.js', 'text/javascript'),
+      wasmURL: await toBlobURL(baseURL + '/ffmpeg-core.wasm', 'application/wasm'),
+    });
+    ffmpegSingleton = { ffmpeg, fetchFile };
+    return ffmpegSingleton;
+  }
+
+  function secondsToTimestamp(t){
+    t = Math.max(0, t);
+    const h = Math.floor(t / 3600);
+    const m = Math.floor((t % 3600) / 60);
+    const s = (t % 60).toFixed(3);
+    return String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0') + ':' + String(s).padStart(6,'0');
+  }
+
+  async function extractFramesFFmpeg(file, mode, ext){
+    const { ffmpeg, fetchFile } = await getFFmpeg();
+
+    const srcExt = (file.name.match(/\.[^/.]+$/) || ['.mp4'])[0];
+    const inputName = 'in_' + Date.now() + '_' + Math.random().toString(36).slice(2) + srcExt;
+    await ffmpeg.writeFile(inputName, await fetchFile(file));
+
+    // ffmpeg has no direct "get duration" call in this API — run it once
+    // with no output (it errors, as expected) and parse duration from the
+    // log it emits along the way.
+    let logBuffer = '';
+    const logHandler = ({ message }) => { logBuffer += message + '\n'; };
+    ffmpeg.on('log', logHandler);
+    try{ await ffmpeg.exec(['-i', inputName]); } catch(e){ /* expected: no output specified */ }
+    ffmpeg.off('log', logHandler);
+
+    const durMatch = logBuffer.match(/Duration:\s*(\d+):(\d+):(\d+\.\d+)/);
+    let duration = durMatch ? (+durMatch[1]) * 3600 + (+durMatch[2]) * 60 + parseFloat(durMatch[3]) : 0;
+    if (!duration || !isFinite(duration)) duration = 5; // best-effort fallback if duration is unreadable
+
+    let timestamps = [];
+    if (mode === 'single'){
+      const pct = parseInt(posSlider.value, 10) / 100;
+      timestamps = [Math.min(duration * pct, Math.max(duration - 0.05, 0))];
+    } else {
+      let count = parseInt(frameCountInput.value, 10);
+      if (!count || count < 2) count = 2;
+      if (count > 60) count = 60;
+      for (let k = 0; k < count; k++){
+        timestamps.push(Math.min((duration * (k + 0.5)) / count, Math.max(duration - 0.05, 0)));
+      }
+    }
+
+    const mime = formatSelect.value;
+    const baseName = file.name.replace(/\.[^/.]+$/, '');
+    const frames = [];
+
+    for (let idx = 0; idx < timestamps.length; idx++){
+      progressText.textContent = 'Compatibility engine — ' + file.name + ' — frame ' + (idx+1) + '/' + timestamps.length;
+      const outName = 'out_' + idx + '.' + ext;
+      const args = ['-ss', secondsToTimestamp(timestamps[idx]), '-i', inputName, '-frames:v', '1'];
+      if (ext === 'jpg') args.push('-q:v', '3');
+      args.push(outName);
+      await ffmpeg.exec(args);
+      const data = await ffmpeg.readFile(outName);
+      const blob = new Blob([data.buffer], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const filename = timestamps.length > 1
+        ? baseName + '_frame' + String(idx+1).padStart(2,'0') + '.' + ext
+        : baseName + '.' + ext;
+      frames.push({ blob, url, filename });
+      await ffmpeg.deleteFile(outName).catch(() => {});
+    }
+
+    await ffmpeg.deleteFile(inputName).catch(() => {});
+    return frames;
+  }
+
+  function addFailedChip(name, reason){
+    resultsSection.style.display = 'block';
+    emptyHint.style.display = 'none';
+    const wrap = document.createElement('div');
+    wrap.className = 'group';
+    const title = document.createElement('div');
+    title.className = 'group-title mono';
+    title.style.color = '#E06B5C';
+    title.textContent = name + '  ·  skipped — ' + reason;
+    wrap.appendChild(title);
+    groupsContainer.appendChild(wrap);
+  }
+
+  function renderGroup(group){
+    const wrap = document.createElement('div');
+    wrap.className = 'group';
+
+    const title = document.createElement('div');
+    title.className = 'group-title mono';
+    title.textContent = group.name + '  ·  ' + group.frames.length + ' frame(s)';
+    wrap.appendChild(title);
+
+    const strip = document.createElement('div');
+    strip.className = 'strip';
+
+    group.frames.forEach((frame, idx) => {
+      const f = document.createElement('div');
+      f.className = 'frame';
+
+      const img = document.createElement('img');
+      img.src = frame.url;
+      img.loading = 'lazy';
+      f.appendChild(img);
+
+      const idxTag = document.createElement('div');
+      idxTag.className = 'idx mono';
+      idxTag.textContent = String(idx+1).padStart(2,'0');
+      f.appendChild(idxTag);
+
+      const dl = document.createElement('a');
+      dl.className = 'dl mono';
+      dl.textContent = '↓ save';
+      dl.href = frame.url;
+      dl.download = frame.filename;
+      f.appendChild(dl);
+
+      strip.appendChild(f);
+    });
+
+    wrap.appendChild(strip);
+    groupsContainer.appendChild(wrap);
+    resultsSection.style.display = 'block';
+    emptyHint.style.display = 'none';
+  }
+
+  downloadAllBtn.addEventListener('click', async () => {
+    if (extractedGroups.length === 0) return;
+    downloadAllBtn.disabled = true;
+    downloadAllBtn.textContent = 'Zipping…';
+    const zip = new JSZip();
+    extractedGroups.forEach(group => {
+      const folder = group.frames.length > 1 ? zip.folder(group.name.replace(/\.[^/.]+$/, '')) : zip;
+      group.frames.forEach(frame => {
+        folder.file(frame.filename, frame.blob);
+      });
+    });
+    const content = await zip.generateAsync({ type: 'blob' });
+    const url = URL.createObjectURL(content);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'frames.zip';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    downloadAllBtn.disabled = false;
+    downloadAllBtn.textContent = 'Download all as .zip';
+  });
+})();
+</script>
+
+</body>
+</html>
